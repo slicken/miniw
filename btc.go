@@ -52,17 +52,6 @@ func (btc bitcoin) getParams() *chaincfg.Params {
 	return &param
 }
 
-func (btc bitcoin) createPrivateKey() (*btcutil.WIF, error) {
-	// Generate a new private key (mainnet)
-	secret, err := btcec.NewPrivateKey()
-	if err != nil {
-		return nil, err
-	}
-
-	// Ensure it's for mainnet (not testnet) with the correct prefix
-	return btcutil.NewWIF(secret, btc.getParams(), true)
-}
-
 func (btc bitcoin) getAddress(wif *btcutil.WIF) (btcutil.Address, error) {
 	pubKey := wif.PrivKey.PubKey()
 
@@ -135,77 +124,43 @@ func (btc bitcoin) GenerateKeys() (*KeyPair, error) {
 		if !privateKey.IsForNet(btc.getParams()) {
 			return nil, fmt.Errorf("private key is not for mainnet")
 		}
-
-		// If -a/--all flag is set, we should try to derive the mnemonic
-		if *infoFlag || *infoLongFlag {
-			// Note: We can't derive mnemonic from private key
-			mnemonic = "(cannot derive mnemonic from private key)"
-			btc.derivationPath = "(cannot derive path from private key)"
+	} else {
+		if customMnemonic != "" {
+			mnemonic = customMnemonic
+		} else {
+			entropy, err := bip39.NewEntropy(256)
+			if err != nil {
+				return nil, err
+			}
+			mnemonic, err = bip39.NewMnemonic(entropy)
+			if err != nil {
+				return nil, err
+			}
 		}
-	} else if customMnemonic != "" {
-		mnemonic = customMnemonic
-		// Generate seed from the custom mnemonic
+
 		seed := bip39.NewSeed(mnemonic, "")
 		masterKey, err := bip32.NewMasterKey(seed)
 		if err != nil {
 			return nil, err
 		}
 
-		// If a custom derivation path is provided, use it
 		derivationPath := btc.derivationPath
 		if customPath != "" {
 			derivationPath = customPath
 		}
 
-		// Derive the child key using the specified path
 		childKey, err := btc.deriveChildKeyFromMaster(masterKey, derivationPath)
 		if err != nil {
 			return nil, err
 		}
 
-		// Convert the child key to WIF
 		privKey, _ := btcec.PrivKeyFromBytes(childKey.Key)
 		privateKey, err = btcutil.NewWIF(privKey, btc.getParams(), true)
 		if err != nil {
 			return nil, err
 		}
 
-		// Update the derivation path in the KeyPair
 		btc.derivationPath = derivationPath
-	} else if *infoFlag || *infoLongFlag {
-		// If mnemonic flag is used, generate a random mnemonic
-		entropy, err := bip39.NewEntropy(256)
-		if err != nil {
-			return nil, err
-		}
-		mnemonic, err = bip39.NewMnemonic(entropy)
-		if err != nil {
-			return nil, err
-		}
-		seed := bip39.NewSeed(mnemonic, "")
-		masterKey, err := bip32.NewMasterKey(seed)
-		if err != nil {
-			return nil, err
-		}
-
-		// Derive the child key using the default derivation path
-		childKey, err := btc.deriveChildKeyFromMaster(masterKey, btc.derivationPath)
-		if err != nil {
-			return nil, err
-		}
-
-		// Convert the child key to WIF
-		privKey, _ := btcec.PrivKeyFromBytes(childKey.Key)
-		privateKey, err = btcutil.NewWIF(privKey, btc.getParams(), true)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		// Generate a new private key if no custom options are provided
-		privateKey, err = btc.createPrivateKey()
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	// Derive the address from the private key
@@ -218,8 +173,7 @@ func (btc bitcoin) GenerateKeys() (*KeyPair, error) {
 	k.network = btc.name
 	k.private = privateKey.String()
 	k.public = address.EncodeAddress()
-	// Only include mnemonic and path if -a/--all is set
-	if *infoFlag || *infoLongFlag {
+	if mnemonic != "" {
 		k.mnemonic = mnemonic
 		k.derivationPath = btc.derivationPath
 	}

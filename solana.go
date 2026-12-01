@@ -39,12 +39,6 @@ func (sol solana) GenerateKeys() (*KeyPair, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to create account from private key: %v", err)
 		}
-
-		// If -a/--all flag is set, add placeholder messages
-		if *infoFlag || *infoLongFlag {
-			mnemonic = "(cannot derive mnemonic from private key)"
-			derivationPath = "(cannot derive path from private key)"
-		}
 	} else if customMnemonic != "" {
 		// Validate the mnemonic
 		if !bip39.IsMnemonicValid(customMnemonic) {
@@ -74,8 +68,7 @@ func (sol solana) GenerateKeys() (*KeyPair, error) {
 		if derivationPath == "" {
 			derivationPath = solanaDefaultDerivationPath
 		}
-	} else if *infoFlag || *infoLongFlag {
-		// Generate a new mnemonic
+	} else {
 		entropy, err := bip39.NewEntropy(128) // 128 bits of entropy for a 12-word mnemonic
 		if err != nil {
 			return nil, fmt.Errorf("failed to generate entropy: %v", err)
@@ -86,25 +79,19 @@ func (sol solana) GenerateKeys() (*KeyPair, error) {
 			return nil, fmt.Errorf("failed to generate mnemonic: %v", err)
 		}
 
-		// Generate seed from mnemonic
 		seed := bip39.NewSeed(mnemonic, "")
 
-		// Derive the private key using default BIP-44 derivation path
 		privateKey, err := deriveSolanaPrivateKey(seed, "")
 		if err != nil {
 			return nil, fmt.Errorf("failed to derive private key: %v", err)
 		}
 
-		// Create a Solana wallet from the private key
 		wallet, err = types.AccountFromSeed(privateKey)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create wallet from seed: %v", err)
 		}
 
 		derivationPath = solanaDefaultDerivationPath
-	} else {
-		// Generate a new wallet with a random mnemonic (not exposed)
-		wallet = types.NewAccount()
 	}
 
 	// Create the KeyPair
@@ -112,8 +99,7 @@ func (sol solana) GenerateKeys() (*KeyPair, error) {
 	k.network = "solana"
 	k.private = base58.Encode(wallet.PrivateKey)
 	k.public = wallet.PublicKey.ToBase58()
-	// Only include mnemonic and path if -a/--all is set
-	if *infoFlag || *infoLongFlag {
+	if mnemonic != "" {
 		k.mnemonic = mnemonic
 		k.derivationPath = derivationPath
 	}
@@ -182,24 +168,4 @@ func splitSolanaHMAC(hmacKey []byte, data []byte) ([]byte, []byte) {
 	sum := mac.Sum(nil)
 
 	return sum[:32], sum[32:]
-}
-
-func (sol solana) GenerateFromPrivateKey(privateKeyBase58 string) (*KeyPair, error) {
-	// Decode base58 private key
-	privateKeyBytes := base58.Decode(privateKeyBase58)
-	if len(privateKeyBytes) != 64 {
-		return nil, fmt.Errorf("invalid private key length: expected 64 bytes")
-	}
-
-	// Create Solana account from private key
-	wallet, err := types.AccountFromBytes(privateKeyBytes)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create account from private key: %v", err)
-	}
-
-	return &KeyPair{
-		network: "solana",
-		public:  wallet.PublicKey.ToBase58(),
-		private: privateKeyBase58,
-	}, nil
 }

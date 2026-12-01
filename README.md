@@ -5,6 +5,7 @@
 - Bitcoin (legacy, SegWit, Native SegWit, Taproot)
 - Solana
 - Ethereum
+- Zcash
 
 ## Features
 
@@ -28,9 +29,9 @@ Network (required as first argument):
   btct, taproot            Taproot (P2TR): Latest Bitcoin upgrade, more privacy and efficiency.
   eth, ethereum            Ethereum
   sol, solana              Solana
+  zec, zcash               Zcash
 
 Wallet Options:
-  -a, --all                Prints mnemonic and derivation path
   -i, --include <include>  Include words in public key (comma-separated)
       --prefix             Addon for include (Optional for key-pair gen.)
       --postfix            Addon for include (Optional for key-pair gen.)

@@ -18,6 +18,10 @@ type KeyPair struct {
 	private        string
 	mnemonic       string
 	derivationPath string
+	shielded       string
+	shieldedKey    string
+	unified        string
+	unifiedKey     string
 }
 
 func Usage() {
@@ -30,9 +34,9 @@ Network (required as first argument):
   btct, taproot            Taproot (P2TR): Latest Bitcoin upgrade, more privacy and efficiency.
   eth, ethereum            Ethereum
   sol, solana              Solana
+  zec, zcash               Zcash
 
 Wallet Options:
-  -a, --all                Prints mnemonic and derivation path
   -i, --include <include>  Include words in public key (comma-separated)
       --prefix             Addon for include (optional for key-pair gen.)
       --postfix            Addon for include (optional for key-pair gen.)
@@ -61,6 +65,14 @@ Examples:
 func (k KeyPair) Print() {
 	fmt.Printf("%-3s %-12s %s\n", k.network, "public", k.public)
 	fmt.Printf("%-3s %-12s %s\n", k.network, "private", k.private)
+	if k.shielded != "" {
+		fmt.Printf("%-3s %-12s %s\n", k.network, "shielded", k.shielded)
+		fmt.Printf("%-3s %-12s %s\n", k.network, "shieldedkey", k.shieldedKey)
+	}
+	if k.unified != "" {
+		fmt.Printf("%-3s %-12s %s\n", k.network, "unified", k.unified)
+		fmt.Printf("%-3s %-12s %s\n", k.network, "unifiedkey", k.unifiedKey)
+	}
 	if k.mnemonic != "" {
 		fmt.Printf("%-3s %-12s %s\n", k.network, "mnemonic", k.mnemonic)
 		if k.derivationPath != "" {
@@ -79,8 +91,6 @@ var (
 	includeLongFlag    = flag.String("include", "", "Vanity search: A comma-separated list of characters the public key should include.")
 	preFlag            = flag.Bool("prefix", false, "Addon to include flag.")
 	postFlag           = flag.Bool("postfix", false, "Addon to include flag.")
-	infoFlag           = flag.Bool("a", false, "A boolean flag to generate and print a mnemonic.")
-	infoLongFlag       = flag.Bool("all", false, "A boolean flag to generate and print a mnemonic.")
 	customMnemonicFlag = flag.String("mnemonic", "", "Custom mnemonic phrase for key generation.")
 	customPathFlag     = flag.String("path", "", "Custom derivation path for key generation.")
 	customPrivateFlag  = flag.String("privatekey", "", "Custom private key for key generation.")
@@ -143,6 +153,8 @@ func main() {
 		network = &ethereum{}
 	case "sol", "solana":
 		network = &solana{}
+	case "zec", "zcash":
+		network = zcash{}
 	default:
 		log.Fatalf("%q not found\n", networkArg)
 	}

@@ -52,7 +52,6 @@ func (eth ethereum) GenerateKeys() (*KeyPair, error) {
 	var privateKey *ecdsa.PrivateKey
 	var mnemonic string
 	var derivationPath string
-	var err error
 
 	// Check for custom private key first
 	if customPrivate != "" {
@@ -70,15 +69,7 @@ func (eth ethereum) GenerateKeys() (*KeyPair, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid private key: %v", err)
 		}
-
-		// If -a/--all flag is set, add placeholder messages
-		if *infoFlag || *infoLongFlag {
-			mnemonic = "(cannot derive mnemonic from private key)"
-			derivationPath = "(cannot derive path from private key)"
-		}
-
-	} else if *infoFlag || *infoLongFlag || customMnemonic != "" {
-		// If the mnemonic flag is set, generate mnemonic and derive the key pair
+	} else {
 		if customMnemonic != "" {
 			mnemonic = customMnemonic
 		} else {
@@ -126,12 +117,6 @@ func (eth ethereum) GenerateKeys() (*KeyPair, error) {
 		if err != nil {
 			return nil, err
 		}
-	} else {
-		// Generate a new random key if no custom options
-		privateKey, err = crypto.GenerateKey()
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	// Generate public key and address
@@ -151,8 +136,7 @@ func (eth ethereum) GenerateKeys() (*KeyPair, error) {
 	k.network = "ethereum"
 	k.private = hexutil.Encode(privateKeyBytes)[2:]
 	k.public = hexutil.Encode(hash.Sum(nil)[12:])
-	// Only include mnemonic and path if -a/--all is set
-	if *infoFlag || *infoLongFlag {
+	if mnemonic != "" {
 		k.mnemonic = mnemonic
 		k.derivationPath = derivationPath
 	}

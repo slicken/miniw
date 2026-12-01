@@ -153,13 +153,7 @@ func GetEthereumBalance(address string, networkName string, customRPC string) (*
 	// Get token balances by scanning for ERC20 tokens
 	tokenBalances := make(map[string]EthereumTokenInfo)
 
-	// Get all token transfers for this address to find tokens
-	tokenAddresses, err := getTokenAddressesFromTransfers(client, addr)
-	if err != nil {
-		log.Printf("Warning: Could not get token addresses from transfers: %v", err)
-		// Fallback to checking major tokens
-		tokenAddresses = getMajorTokenAddresses()
-	}
+	tokenAddresses := getMajorTokenAddresses()
 
 	for _, tokenAddr := range tokenAddresses {
 		tokenContract := common.HexToAddress(tokenAddr)
@@ -475,14 +469,6 @@ func getERC20BalanceAndDecimals(client *ethclient.Client, tokenContract, address
 	return balance, decimals, nil
 }
 
-// getTokenAddressesFromTransfers gets token addresses from transfer events
-func getTokenAddressesFromTransfers(client *ethclient.Client, addr common.Address) ([]string, error) {
-	// For now, return major token addresses as a fallback
-	// In a full implementation, you would query transfer events to find all tokens
-	return getMajorTokenAddresses(), nil
-}
-
-// getMajorTokenAddresses returns the list of major token addresses
 func getMajorTokenAddresses() []string {
 	var addresses []string
 	for addr := range majorTokens {
