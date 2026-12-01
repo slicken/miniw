@@ -25,7 +25,7 @@ func TestSaplingZIP32Vectors(t *testing.T) {
 	assertBytes(t, "master ovk", master.ovk[:], reverseHex(t, "21fb4adfa42183848306ffb27719f27d76cf9bb81d023c93d4b9230389845839"))
 	assertBytes(t, "master dk", master.dk[:], reverseHex(t, "72a196f93e8abc0935280ea2a96fa57d6024c9913e0f9fb3af96775bb77cc177"))
 
-	diversifier, _, err := defaultSaplingDiversifier(master.dk[:])
+	_, diversifier, _, err := defaultSaplingDiversifier(master.dk[:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestSaplingZIP32Vectors(t *testing.T) {
 	assertBytes(t, "child ovk", child.ovk[:], reverseHex(t, "7474a4c518551bd82f14a7f7365a8ffa403c50cfeffedf026ada8688fc81135f"))
 	assertBytes(t, "child dk", child.dk[:], reverseHex(t, "dcb4c170d878510e96c4a74192d7eecde9c9912b00b99a12ec91d7a232e84de0"))
 
-	diversifier, _, err = defaultSaplingDiversifier(child.dk[:])
+	_, diversifier, _, err = defaultSaplingDiversifier(child.dk[:])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +154,77 @@ func TestUnifiedAddressEncoding(t *testing.T) {
 	if got != want {
 		t.Fatalf("unified address\n got %s\nwant %s", got, want)
 	}
+}
+
+func TestDefaultUnifiedDiversifier(t *testing.T) {
+	seed := make([]byte, 32)
+	var found []byte
+	var index uint64
+	for n := byte(0); n < 64 && found == nil; n++ {
+		seed[0] = n
+		key, err := saplingAccount(seed, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, _, err := defaultSaplingDiversifier(key.dk[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != 0 {
+			found = append([]byte(nil), seed...)
+			index = got
+		}
+	}
+	if found == nil {
+		t.Fatal("no seed with a non-zero default diversifier")
+	}
+
+	shielded, err := saplingAccount(found, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	orchard, err := orchardAccountKey(found, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2pkh, saplingRaw, orchardRaw, err := zcashDefaultReceivers(found, shielded, orchard)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, atZero, err := shielded.rawAddress(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if atZero {
+		t.Fatal("diversifier 0 was valid")
+	}
+	_, wantSapling, err := shielded.firstRawAddress()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBytes(t, "sapling receiver", saplingRaw, wantSapling)
+
+	wantOrchard, err := orchard.rawAddress(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBytes(t, "orchard receiver", orchardRaw, wantOrchard)
+
+	wantP2PKH := zcashHash160(t, found, "m/44'/133'/0'/0/0")
+	assertBytes(t, "transparent receiver", p2pkh, wantP2PKH)
+	if bytes.Equal(orchardRaw, mustOrchard(t, orchard, index)) {
+		t.Fatal("unified orchard receiver moved to the sapling diversifier")
+	}
+}
+
+func mustOrchard(t *testing.T, key *orchardKey, index uint64) []byte {
+	t.Helper()
+	raw, err := key.rawAddress(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
 
 func TestUnifiedReceivers(t *testing.T) {

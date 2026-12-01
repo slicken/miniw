@@ -27,6 +27,11 @@ const (
 	zcashP2PKHPrefix1    = 0xB8
 )
 
+var (
+	errSaplingIdentity = errors.New("sapling identity transmission key")
+	jubjubBaseField    = mustInt("52435875175126190479447740508185965837690552500527637822603658699938581184513", 10)
+)
+
 type zcash struct{}
 
 func (z zcash) Name() string {
@@ -110,15 +115,11 @@ func (z zcash) GenerateKeys() (*KeyPair, error) {
 		if err != nil {
 			return nil, err
 		}
-		orchardRaw, err := orchard.rawAddress(0)
+		p2pkh, saplingRaw, orchardRaw, err := zcashDefaultReceivers(seed, shielded, orchard)
 		if err != nil {
 			return nil, err
 		}
-		saplingRaw, _, err := shielded.rawAddress(0)
-		if err != nil {
-			return nil, err
-		}
-		unified, err := encodeUnifiedAddress(btcutil.Hash160(public), saplingRaw, orchardRaw)
+		unified, err := encodeUnifiedAddress(p2pkh, saplingRaw, orchardRaw)
 		if err != nil {
 			return nil, err
 		}
@@ -352,15 +353,7 @@ func (k *saplingKey) viewingKeys() ([]byte, []byte, error) {
 }
 
 func (k *saplingKey) address() (string, error) {
-	ivk, err := k.incomingViewingKey()
-	if err != nil {
-		return "", err
-	}
-	diversifier, base, err := defaultSaplingDiversifier(k.dk[:])
-	if err != nil {
-		return "", err
-	}
-	raw, err := saplingPaymentRaw(diversifier, base, ivk)
+	_, raw, err := k.firstRawAddress()
 	if err != nil {
 		return "", err
 	}
@@ -380,11 +373,14 @@ func (k *saplingKey) rawAddress(index uint64) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	base, err := zcashDiversify.Hash(diversifier)
-	if err != nil {
-		return nil, false, nil
+	base, ok, err := saplingGroupPoint(diversifier)
+	if err != nil || !ok {
+		return nil, false, err
 	}
 	raw, err := saplingPaymentRaw(diversifier, base, ivk)
+	if errors.Is(err, errSaplingIdentity) {
+		return nil, false, nil
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -414,6 +410,9 @@ func saplingPaymentRaw(diversifier []byte, base *jubjub.Point, ivk []byte) ([]by
 	pk, err := zcashCurve.ScalarMult(scalar, base)
 	if err != nil {
 		return nil, err
+	}
+	if pk.IsIdentity() {
+		return nil, errSaplingIdentity
 	}
 	pkBytes, err := pk.MarshalBinary()
 	if err != nil {
@@ -463,24 +462,98 @@ func saplingIVK(ak, nk []byte) ([]byte, error) {
 	return ivk, nil
 }
 
-func defaultSaplingDiversifier(dk []byte) ([]byte, *jubjub.Point, error) {
+func defaultSaplingDiversifier(dk []byte) (uint64, []byte, *jubjub.Point, error) {
 	cipher, err := ff1.NewCipher(2, 0, dk, []byte{})
 	if err != nil {
-		return nil, nil, err
+		return 0, nil, nil, err
 	}
 
 	for index := uint64(0); index < 4096; index++ {
 		diversifier, err := saplingDiversifier(cipher, index)
 		if err != nil {
-			return nil, nil, err
+			return 0, nil, nil, err
 		}
-		base, err := zcashDiversify.Hash(diversifier)
+		base, ok, err := saplingGroupPoint(diversifier)
 		if err != nil {
+			return 0, nil, nil, err
+		}
+		if !ok {
 			continue
 		}
-		return diversifier, base, nil
+		return index, diversifier, base, nil
 	}
-	return nil, nil, errors.New("no valid sapling diversifier")
+	return 0, nil, nil, errors.New("no valid sapling diversifier")
+}
+
+// saplingGroupPoint is the Sapling diversify hash. A diversifier is valid only
+// when the hash is a canonical Jubjub encoding of a non-identity prime-order point.
+func saplingGroupPoint(diversifier []byte) (*jubjub.Point, bool, error) {
+	digest, err := blake2s.NewDigest(nil, nil, []byte("Zcash_gd"), 32)
+	if err != nil {
+		return nil, false, err
+	}
+	if _, err = digest.Write([]byte("096b36a5804bfacef1691e173c366a47ff5ba84a44f26ddd7e8d9f79d5b42df0")); err != nil {
+		return nil, false, err
+	}
+	if _, err = digest.Write(diversifier); err != nil {
+		return nil, false, err
+	}
+	sum := digest.Sum(nil)
+	coordinate := append([]byte(nil), sum...)
+	coordinate[31] &^= 0x80
+	for i, j := 0, len(coordinate)-1; i < j; i, j = i+1, j-1 {
+		coordinate[i], coordinate[j] = coordinate[j], coordinate[i]
+	}
+	if new(big.Int).SetBytes(coordinate).Cmp(jubjubBaseField) >= 0 {
+		return nil, false, nil
+	}
+	point, err := zcashDiversify.Hash(diversifier)
+	if err != nil {
+		return nil, false, nil
+	}
+	return point, true, nil
+}
+
+// zcashDefaultReceivers is the unified address Zucchini shows for a fresh account.
+// The transparent receiver is external child 0 and the Orchard receiver is
+// diversifier 0. The Sapling receiver is the first valid Sapling diversifier,
+// the same one encoded by the standalone shielded address.
+func zcashDefaultReceivers(seed []byte, shielded *saplingKey, orchard *orchardKey) ([]byte, []byte, []byte, error) {
+	_, saplingRaw, err := shielded.firstRawAddress()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	orchardRaw, err := orchard.rawAddress(0)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	p2pkh, err := zcashExternalP2PKH(seed, 0, 0)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return p2pkh, saplingRaw, orchardRaw, nil
+}
+
+func (k *saplingKey) firstRawAddress() (uint64, []byte, error) {
+	for index := uint64(0); index < 4096; index++ {
+		raw, ok, err := k.rawAddress(index)
+		if err != nil {
+			return 0, nil, err
+		}
+		if ok {
+			return index, raw, nil
+		}
+	}
+	return 0, nil, errors.New("no valid sapling diversifier")
+}
+
+func zcashExternalP2PKH(seed []byte, account, index uint32) ([]byte, error) {
+	child, err := deriveBIP32(seed, fmt.Sprintf("m/44'/133'/%d'/0/%d", account, index))
+	if err != nil {
+		return nil, err
+	}
+	privateKey, _ := btcec.PrivKeyFromBytes(child.Key)
+	return btcutil.Hash160(privateKey.PubKey().SerializeCompressed()), nil
 }
 
 func saplingDiversifier(cipher ff1.Cipher, index uint64) ([]byte, error) {
