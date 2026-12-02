@@ -54,9 +54,9 @@ Action Commands:
   --rpc <url>              Custom RPC endpoint for the chosen network (optional)
 
 Examples:
-  %s btc --balance=1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa
-  %s eth --balance=0x742d35Cc6634C0532925a3b8D4C9db96C4b4d8b6 --rpc=ETH_L2_RPC
-  %s sol --mnemonic="abandon abandon abandon..." --send --amount=0.1 --to=8TinVypdVXQcLoTkr2ezbVumquEoWpt...
+  %s btc --balance=34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo
+  %s eth --balance=0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 --rpc=https://rpc...
+  %s sol --mnemonic="abandon aban..." --send --amount=0.2 --to=34RoC...
 `, os.Args[0], os.Args[0], os.Args[0], os.Args[0])
 	os.Exit(1)
 }
