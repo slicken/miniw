@@ -57,7 +57,8 @@ Examples:
   %s btc --balance=34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo
   %s eth --balance=0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 --rpc=https://rpc...
   %s sol --mnemonic="abandon aban..." --send --amount=0.2 --to=34RoC...
-`, os.Args[0], os.Args[0], os.Args[0], os.Args[0])
+  %s zec --balance=t1KfwsnwJeNRVjQGBDZhwKskpQbih2qx5Ua
+`, os.Args[0], os.Args[0], os.Args[0], os.Args[0], os.Args[0])
 	os.Exit(1)
 }
 
@@ -354,6 +355,13 @@ func handleBalanceCommand(walletAddress string, networkArg string) {
 		}
 		printSolanaBalance(balance)
 
+	case "zec", "zcash":
+		balance, err := GetZcashBalance(walletAddress, *rpcFlag)
+		if err != nil {
+			log.Fatalf("Failed to get Zcash balance: %v", err)
+		}
+		printZcashBalance(balance)
+
 	default:
 		log.Fatalf("Unsupported network: %s", networkArg)
 	}
@@ -436,6 +444,13 @@ func handleSendCommand(keyPair *KeyPair, networkArg string) {
 			fmt.Printf("Solana transaction sent successfully. TXID: %s\n", txHash)
 		}
 
+	case "zec", "zcash":
+		txHash, err := SendZcash(keyPair.private, keyPair.public, to, amount, *rpcFlag)
+		if err != nil {
+			log.Fatalf("Failed to send Zcash: %v", err)
+		}
+		fmt.Printf("Zcash transaction sent successfully. TXID: %s\n", txHash)
+
 	default:
 		log.Fatalf("Unsupported network: %s", networkArg)
 	}
@@ -445,19 +460,6 @@ func handleSendCommand(keyPair *KeyPair, networkArg string) {
 func printBitcoinBalance(balance *BitcoinBalance) {
 	fmt.Printf("Bitcoin Balance for %s:\n", balance.Address)
 	fmt.Printf("  Balance: %.8f BTC\n", balance.Balance)
-	fmt.Printf("  UTXOs: %d\n", len(balance.UTXOs))
-
-	if len(balance.UTXOs) > 0 {
-		fmt.Println("  UTXO Details:")
-		for i, utxo := range balance.UTXOs {
-			if i >= 5 { // Limit to first 5 UTXOs
-				fmt.Printf("    ... and %d more UTXOs\n", len(balance.UTXOs)-5)
-				break
-			}
-			fmt.Printf("    TXID: %s, Vout: %d, Value: %.8f BTC\n",
-				utxo.TxID, utxo.Vout, float64(utxo.Value)/100000000)
-		}
-	}
 }
 
 // printEthereumBalance prints Ethereum balance information
@@ -469,6 +471,38 @@ func printEthereumBalance(balance *EthereumBalance) {
 		fmt.Println("  Token Balances:")
 		for tokenAddr, tokenInfo := range balance.TokenBalances {
 			fmt.Printf("    %s (%s): %.6f\n", tokenInfo.Symbol, tokenAddr[:10]+"...", tokenInfo.Balance)
+		}
+	}
+}
+
+func printZcashBalance(balance *ZcashBalance) {
+	fmt.Printf("Zcash Balance for %s:\n", balance.Address)
+	if balance.Transparent != "" && balance.Transparent != balance.Address {
+		fmt.Printf("  Transparent: %s\n", balance.Transparent)
+	}
+	fmt.Printf("  Balance: %s ZEC\n", formatZatoshis(balance.Zatoshis))
+	if balance.Unconfirmed != 0 {
+		fmt.Printf("  Unconfirmed: %s ZEC\n", formatZatoshis(balance.Unconfirmed))
+	}
+	if balance.MoreUTXOs {
+		fmt.Printf("  UTXOs: %d+\n", len(balance.UTXOs))
+	} else {
+		fmt.Printf("  UTXOs: %d\n", len(balance.UTXOs))
+	}
+
+	if len(balance.UTXOs) > 0 {
+		fmt.Println("  UTXO Details:")
+		for i, utxo := range balance.UTXOs {
+			if i >= 5 {
+				if balance.MoreUTXOs {
+					fmt.Println("    ... and more UTXOs")
+				} else {
+					fmt.Printf("    ... and %d more UTXOs\n", len(balance.UTXOs)-5)
+				}
+				break
+			}
+			fmt.Printf("    TXID: %s, Vout: %d, Value: %s ZEC\n",
+				utxo.TxID, utxo.Vout, formatZatoshis(utxo.Value))
 		}
 	}
 }

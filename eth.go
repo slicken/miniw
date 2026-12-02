@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/ecdsa"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -17,34 +16,6 @@ type ethereum struct{}
 
 func (eth ethereum) Name() string {
 	return "Ethereum"
-}
-
-// parseDerivationPath parses a BIP-44 derivation path string into a slice of uint32 segments.
-func parseDerivationPath(path string) ([]uint32, error) {
-	segments := strings.Split(path, "/")
-	if len(segments) < 2 || segments[0] != "m" {
-		return nil, fmt.Errorf("invalid derivation path: %s", path)
-	}
-
-	var result []uint32
-	for _, segment := range segments[1:] {
-		// Handle hardened segments (e.g., 44')
-		hardened := strings.HasSuffix(segment, "'")
-		segment = strings.TrimSuffix(segment, "'")
-
-		index, err := strconv.Atoi(segment)
-		if err != nil {
-			return nil, fmt.Errorf("invalid segment in derivation path: %s", segment)
-		}
-
-		if hardened {
-			index += 0x80000000 // Add hardened flag
-		}
-
-		result = append(result, uint32(index))
-	}
-
-	return result, nil
 }
 
 // GenerateKeys for eth

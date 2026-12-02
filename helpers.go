@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math/big"
+	"strconv"
 	"strings"
 )
 
@@ -49,4 +50,27 @@ func parseAmountToUint64(amount string, decimals int) (uint64, error) {
 		return 0, fmt.Errorf("amount is too large")
 	}
 	return baseUnits.Uint64(), nil
+}
+
+func parseDerivationPath(path string) ([]uint32, error) {
+	segments := strings.Split(path, "/")
+	if len(segments) < 2 || segments[0] != "m" {
+		return nil, fmt.Errorf("invalid derivation path: %s", path)
+	}
+
+	var result []uint32
+	for _, segment := range segments[1:] {
+		hardened := strings.HasSuffix(segment, "'")
+		segment = strings.TrimSuffix(segment, "'")
+
+		index, err := strconv.Atoi(segment)
+		if err != nil {
+			return nil, fmt.Errorf("invalid segment in derivation path: %s", segment)
+		}
+		if hardened {
+			index += 0x80000000
+		}
+		result = append(result, uint32(index))
+	}
+	return result, nil
 }
