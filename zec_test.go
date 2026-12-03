@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcutil"
@@ -68,6 +69,37 @@ func TestSaplingZIP32Vectors(t *testing.T) {
 	}
 	assertBytes(t, "hardened ak", ak, reverseHex(t, "4138cffdf7200e52d4e9f4384481b4a4c4d070493a5e401e4ffa850f5a92c5a6"))
 	assertBytes(t, "hardened nk", nk, reverseHex(t, "11eee22577304f660cc036bc84b3fc88d1ec50ae8a4d657beb6b211659304e30"))
+}
+
+func TestZcashBlockHeightStaysBehindTip(t *testing.T) {
+	// Block 3638573 carries header time 2026-12-03 16:53:04 UTC.
+	at := time.Date(2026, 12, 3, 16, 53, 4, 0, time.UTC)
+	got := zcashBlockHeight(at)
+	const observed = 3_638_573
+	if got >= observed {
+		t.Fatalf("height %d is not behind block %d", got, observed)
+	}
+	elapsed := at.Sub(zcashNU7Time)
+	want := zcashNU7Height + uint64(elapsed/zcashNU7Spacing) - uint64(zcashHeightMargin/zcashNU7Spacing)
+	if got != want {
+		t.Fatalf("height %d, want %d", got, want)
+	}
+
+	atNU7 := zcashBlockHeight(zcashNU7Time)
+	if atNU7 != zcashNU7Height-uint64(zcashHeightMargin/zcashNU7Spacing) {
+		t.Fatalf("activation height %d", atNU7)
+	}
+
+	before := zcashNU7Time.Add(-time.Hour)
+	gap := zcashNU7Time.Sub(before)
+	blocks := uint64((gap + zcashPreNU7Spacing - 1) / zcashPreNU7Spacing)
+	wantBefore := zcashNU7Height - blocks - uint64(zcashHeightMargin/zcashPreNU7Spacing)
+	if zcashBlockHeight(before) != wantBefore {
+		t.Fatalf("pre-NU7 height %d, want %d", zcashBlockHeight(before), wantBefore)
+	}
+	if zcashBlockHeight(before) >= zcashNU7Height {
+		t.Fatal("pre-NU7 estimate reached the activation height")
+	}
 }
 
 func TestZcashGenerateKeys(t *testing.T) {

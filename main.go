@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 type KeyPair struct {
@@ -79,6 +80,9 @@ func (k KeyPair) Print() {
 		if k.derivationPath != "" {
 			fmt.Printf("%-3s %-12s %s\n", k.network, "derivation", k.derivationPath)
 		}
+	}
+	if k.network == "zcash" {
+		fmt.Printf("%-3s %-12s %d\n", k.network, "block height", zcashBlockHeight(time.Now()))
 	}
 }
 

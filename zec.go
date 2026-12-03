@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"time"
 
 	"github.com/btcsuite/btcd/btcec/v2"
 	"github.com/btcsuite/btcd/btcutil"
@@ -25,7 +26,45 @@ const (
 	zcashTransparentPath = "m/44'/133'/0'/0/0"
 	zcashP2PKHPrefix0    = 0x1C
 	zcashP2PKHPrefix1    = 0xB8
+
+	// NU7 mainnet activation (ZIP 259). Target spacing is 25 seconds from this block.
+	// The header time is 2026-11-06 02:34:02 UTC.
+	zcashNU7Height     = 3_543_405
+	zcashNU7Spacing    = 25 * time.Second
+	zcashPreNU7Spacing = 75 * time.Second
+	// The 25-second schedule runs ahead of the tip while blocks are slower than the target.
+	// Ten hours of blocks covers that lag and a short slow patch, and stays on the same day.
+	zcashHeightMargin = 10 * time.Hour
 )
+
+// zcashNU7Time is the header time of mainnet block 3,543,405.
+var zcashNU7Time = time.Date(2026, time.November, 6, 2, 34, 2, 0, time.UTC)
+
+// zcashBlockHeight estimates the mainnet height at now from the local clock.
+// It follows the target spacing from the NU7 anchor and then steps back by
+// zcashHeightMargin, so the result stays behind the chain tip.
+func zcashBlockHeight(now time.Time) uint64 {
+	now = now.UTC()
+	var height uint64
+	var spacing time.Duration
+	if !now.Before(zcashNU7Time) {
+		spacing = zcashNU7Spacing
+		height = zcashNU7Height + uint64(now.Sub(zcashNU7Time)/spacing)
+	} else {
+		spacing = zcashPreNU7Spacing
+		gap := zcashNU7Time.Sub(now)
+		blocks := uint64((gap + spacing - 1) / spacing)
+		if blocks >= zcashNU7Height {
+			return 0
+		}
+		height = zcashNU7Height - blocks
+	}
+	margin := uint64(zcashHeightMargin / spacing)
+	if height <= margin {
+		return 0
+	}
+	return height - margin
+}
 
 var (
 	errSaplingIdentity = errors.New("sapling identity transmission key")
