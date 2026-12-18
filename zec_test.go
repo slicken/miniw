@@ -123,6 +123,9 @@ func TestZcashGenerateKeys(t *testing.T) {
 	if !strings.HasPrefix(key.public, "t1") {
 		t.Fatalf("transparent address %q", key.public)
 	}
+	if !strings.HasPrefix(key.bonsai, "tu1") || len(key.bonsai) != 91 {
+		t.Fatalf("bonsai address %q", key.bonsai)
+	}
 	if !strings.HasPrefix(key.shielded, "zs1") {
 		t.Fatalf("shielded address %q", key.shielded)
 	}
@@ -147,6 +150,9 @@ func TestZcashGenerateKeys(t *testing.T) {
 	}
 	if imported.public != key.public {
 		t.Fatalf("imported public %s, want %s", imported.public, key.public)
+	}
+	if imported.bonsai != "" {
+		t.Fatal("transparent private key produced a bonsai address")
 	}
 	if imported.shielded != "" || imported.shieldedKey != "" {
 		t.Fatal("transparent private key produced a shielded key")
@@ -173,6 +179,89 @@ func reverseHex(t *testing.T, s string) []byte {
 		raw[i], raw[j] = raw[j], raw[i]
 	}
 	return raw
+}
+
+func TestBonsaiMatchesReference(t *testing.T) {
+	const wantHash = "edf0bd5e5b93b2839f6da2094599800ae7c964a6c3e366dc357a8a1d2bce8907b64afd357038e3baad5daeba66cb9a457399ce166d23bcb9a26c48f7df1a3e8a"
+	if hex.EncodeToString(bonsaiParamHash) != wantHash {
+		t.Fatalf("parameter hash %x", bonsaiParamHash)
+	}
+
+	secret := bytes.Repeat([]byte{1}, 40)
+	publicSeed := bytes.Repeat([]byte{3}, 20)
+	got := bonsaiPublicKey(secret, publicSeed)
+	const wantPK = "0303030303030303030303030303030303030303d3272c23a83ec4d4870b9ff375be826a9ef5888d"
+	if hex.EncodeToString(got) != wantPK {
+		t.Fatalf("public key %x", got)
+	}
+
+	seed := bytes.Repeat([]byte{0x11}, 64)
+	cryptovalue, err := zip32Cryptovalue(
+		[]byte("Zcash PQ transparent keys"),
+		seed,
+		bonsaiZipNumber,
+		[]uint32{bonsaiCoinType, 0, 0, 0},
+		[]byte{bonsaiScheme, bonsaiRegular},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantCV = "51bcfd71a218ecef9ac0cd1d4617c07d9da51cd1ca9343815c7db574e1544e387467c0b21f5d712c9d858aa46fc71e731e2a3b40a78dca00e731b21c846669be"
+	if hex.EncodeToString(cryptovalue) != wantCV {
+		t.Fatalf("cryptovalue %x", cryptovalue)
+	}
+	derived := bonsaiPublicKey(cryptovalue[:40], cryptovalue[40:60])
+	const wantDerived = "9d858aa46fc71e731e2a3b40a78dca00e731b21c1edf1a07b36f9d502963682fac9d72c0861dfd66"
+	if hex.EncodeToString(derived) != wantDerived {
+		t.Fatalf("derived public key %x", derived)
+	}
+
+	address, err := zcashBonsaiAddress(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(address, "tu1") || len(address) != 91 {
+		t.Fatalf("address %s", address)
+	}
+	receiver := decodeBonsaiReceiver(t, address)
+	if receiver[0] != bonsaiScheme {
+		t.Fatalf("scheme %d", receiver[0])
+	}
+	script := append([]byte{0x28}, derived...)
+	script = append(script, 0xba)
+	commitment, err := blake2bPersonal([]byte("ZcashIP273Script"), 32, script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertBytes(t, "commitment", receiver[1:], commitment)
+}
+
+func decodeBonsaiReceiver(t *testing.T, address string) []byte {
+	t.Helper()
+	hrp, jumbled, err := bech32mDecode(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hrp != "tu" {
+		t.Fatalf("address hrp %s", hrp)
+	}
+	raw, err := f4Unjumble(jumbled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) < 16 || string(raw[len(raw)-16:len(raw)-14]) != "tu" {
+		t.Fatal("tu padding missing")
+	}
+	for _, b := range raw[len(raw)-14:] {
+		if b != 0 {
+			t.Fatal("tu padding is not zero")
+		}
+	}
+	body := raw[:len(raw)-16]
+	if len(body) != 35 || body[0] != 0x04 || body[1] != 33 {
+		t.Fatalf("receiver encoding %x", body)
+	}
+	return body[2:]
 }
 
 func TestUnifiedAddressEncoding(t *testing.T) {

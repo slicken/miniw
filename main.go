@@ -16,6 +16,7 @@ import (
 type KeyPair struct {
 	network        string
 	public         string
+	bonsai         string
 	private        string
 	mnemonic       string
 	derivationPath string
@@ -66,14 +67,15 @@ Examples:
 // Print to std.out
 func (k KeyPair) Print() {
 	fmt.Printf("%-3s %-12s %s\n", k.network, "public", k.public)
-	fmt.Printf("%-3s %-12s %s\n", k.network, "private", k.private)
-	if k.shielded != "" {
-		fmt.Printf("%-3s %-12s %s\n", k.network, "shielded", k.shielded)
-		fmt.Printf("%-3s %-12s %s\n", k.network, "shieldedkey", k.shieldedKey)
+	// fmt.Printf("%-3s %-12s %s\n", k.network, "private", k.private)
+	if k.bonsai != "" {
+		fmt.Printf("%-3s %-12s %s\n", k.network, "bonsai", k.bonsai)
 	}
 	if k.unified != "" {
 		fmt.Printf("%-3s %-12s %s\n", k.network, "unified", k.unified)
-		fmt.Printf("%-3s %-12s %s\n", k.network, "unifiedkey", k.unifiedKey)
+	}
+	if k.shielded != "" {
+		fmt.Printf("%-3s %-12s %s\n", k.network, "shielded", k.shielded)
 	}
 	if k.mnemonic != "" {
 		fmt.Printf("%-3s %-12s %s\n", k.network, "mnemonic", k.mnemonic)

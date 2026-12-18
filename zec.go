@@ -169,6 +169,13 @@ func (z zcash) GenerateKeys() (*KeyPair, error) {
 		k.unified = unified
 		k.unifiedKey = unifiedKey
 	}
+	if len(seed) > 0 {
+		bonsai, err := zcashBonsaiAddress(seed)
+		if err != nil {
+			return nil, err
+		}
+		k.bonsai = bonsai
+	}
 
 	return k, nil
 }
